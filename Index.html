@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Horaire de garde (Médecine interne)</title>
+  <style>
+    :root { --bg:#0b0d12; --card:#121622; --muted:#8a93a6; --fg:#e9ecf2; --line:#22283a; --accent:#7dd3fc; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+           background: radial-gradient(1200px 800px at 20% 0%, #121a2a, var(--bg));
+           color: var(--fg); }
+    header { padding: 18px 18px 10px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+    h1 { margin:0; font-size: 18px; letter-spacing: .2px; }
+    .wrap { padding: 0 18px 22px; }
+    .card { background: rgba(18,22,34,.92); border:1px solid var(--line); border-radius: 14px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+    .row { display:flex; flex-wrap: wrap; gap: 10px; align-items:center; }
+    .row > * { flex: 0 0 auto; }
+    button { background: #1a2133; color: var(--fg); border:1px solid var(--line); padding: 9px 12px; border-radius: 10px;
+             cursor:pointer; transition: transform .06s ease; }
+    button:hover { border-color:#2c3652; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: rgba(125,211,252,.12); border-color: rgba(125,211,252,.35); }
+    button.danger { background: rgba(248,113,113,.12); border-color: rgba(248,113,113,.35); }
+    button[disabled] { opacity: .45; cursor:not-allowed; }
+    input[type="password"] { background:#0f1320; color:var(--fg); border:1px solid var(--line); padding: 9px 10px; border-radius: 10px; }
+    .muted { color: var(--muted); font-size: 13px; line-height: 1.35; }
+    .pill { display:inline-flex; gap:8px; align-items:center; padding: 7px 10px; border:1px solid var(--line); border-radius: 999px; background:#0f1320; }
+    .dot { width:8px; height:8px; border-radius:999px; background:#34d399; }
+    .dot.locked { background:#f87171; }
+    .gridWrap { overflow:auto; border-radius: 12px; border:1px solid var(--line); background:#0b0f1a; }
+    table { border-collapse: separate; border-spacing: 0; width:max-content; min-width: 100%; }
+    thead th { position: sticky; top:0; z-index: 5; background:#0f1320; }
+    th, td { border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding: 10px 10px; text-align:center; min-width: 86px; }
+    th:first-child, td:first-child { position: sticky; left:0; z-index: 4; background:#0f1320; text-align:left; min-width: 170px; }
+    thead th:first-child { z-index: 6; }
+    tbody tr:nth-child(odd) td { background: rgba(255,255,255,.01); }
+    td.cell { cursor:pointer; }
+    td.cell:hover { outline: 2px solid rgba(125,211,252,.25); outline-offset:-2px; }
+    td.cell.swapA { outline: 2px solid rgba(52,211,153,.7); outline-offset:-2px; background: rgba(52,211,153,.10); }
+    .legend { display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+    .legend code { color: var(--accent); }
+    .hr { height:1px; background: var(--line); margin: 12px 0; }
+    .footerNote { margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Horaire de garde – Médecine interne</h1>
+    <div class="pill" id="lockPill" title="Accès par mot de passe partagé.">
+      <span class="dot locked" id="lockDot"></span>
+      <span id="lockText" class="muted">Verrouillé</span>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="card" id="loginCard">
+      <div class="row">
+        <label class="muted" for="pw">Mot de passe :</label>
+        <input id="pw" type="password" placeholder="mot de passe partagé" />
+        <button class="primary" id="unlockBtn">Déverrouiller l’édition</button>
+        <span class="muted">Porte UI seulement (site statique).</span>
+
+    <div class="card" style="margin-top:12px;">
+      <div class="row" style="justify-content:space-between;">
+        <div class="row">
+          <button id="swapModeBtn">Mode échange : OFF</button>
+          <button id="clearSelectionBtn" disabled>Annuler la sélection</button>
+          <button id="resetLocalBtn" class="danger">Réinitialiser ce navigateur</button>
+        </div>
+        <div class="row">
+          <button id="exportBtn">Exporter JSON</button>
+          <input id="importFile" type="file" accept="application/json" style="display:none;">
+          <button id="importBtn">Importer JSON…</button>
+        </div>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="gridWrap">
+        <table id="schedTable" aria-label="Horaire"></table>
+      </div>
+
+      <div class="hr"></div>
+
+      <div class="legend">
+        <div class="card" style="background:#0f1320;">
+          <div style="font-weight:600; margin-bottom:6px;">Légende (initiales)</div>
+          <div class="muted" id="legendBox"></div>
+        </div>
+        <div class="card" style="background:#0f1320;">
+          <div style="font-weight:600; margin-bottom:6px;">Utilisation</div>
+          <div class="muted">
+            • Cliquer une cellule pour modifier (une fois déverrouillé).<br>
+            • Activer <b>Mode échange</b>, puis cliquer deux cellules pour les permuter.<br>
+            • Exporter JSON pour partager la version à jour.<br>
+            • Importer JSON pour charger une version partagée.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // --- mot de passe partagé (à changer) ---
+  const SHARED_PASSWORD = "internistes";
+
+  // --- Horaire pré-rempli (hardcodé depuis le docx) ---
+  const DEFAULT = {
+    weeks: [
+      "2026-01-05","2026-01-12","2026-01-19","2026-01-26","2026-02-02","2026-02-09",
+      "2026-02-16","2026-02-23","2026-03-02","2026-03-09","2026-03-16","2026-03-23",
+      "2026-03-30","2026-04-06","2026-04-13","2026-04-20","2026-04-27","2026-05-04",
+      "2026-05-11","2026-05-18","2026-05-25","2026-06-01","2026-06-08","2026-06-15",
+      "2026-06-22","2026-06-29"
+    ],
+    rows: [
+      { key:"garde", label:"Garde", values: [
+        "P + M","V + H","S + A","F + Cf","D + O","P + H","A + D","M + Cf","V + S","H + F","O + P","S + A","D + H",
+        "F + M","V + Cf","O + A","P + S","H + D","Cf + V","F + O","M + P","S + H","A + F","M + D","S + V","" // dernier vide si docx avait 26; sinon on garde 26 piles
+      ].slice(0,26) },
+      { key:"consult", label:"Consult", values: [
+        "M","V","A","Cf","D","P","H","O","S","F","M","V","A","Cf","D","P","H","O","S","F","M","V","A","D","S",""
+      ].slice(0,26) },
+      { key:"urgence", label:"Urgence", values: [
+        "P","H","S","A","D","F","M","V","Cf","O","P","H","S","A","D","F","M","V","Cf","O","P","H","F","M","V",""
+      ].slice(0,26) },
+      { key:"cami", label:"CAMI", values: [
+        "A","S","H","P","M","V","O","D","F","Cf","A","S","H","P","M","V","O","D","F","Cf","A","S","D","O","P",""
+      ].slice(0,26) },
+      { key:"dg_migo", label:"DG-MIGO", values: [
+        "C X","C P","C X","C X","C X","C P","C X","C X","C X","C P","C X","C X","C X","C P","C X","C X","C X","C P","C X","C X","C X","C P","C O","C O","C O",""
+      ].slice(0,26) },
+      { key:"migo_etages", label:"MIGO Étages", values: [
+        "P","S","S","P","O","D","F","M","V","Cf","H","A","P","S","O","D","F","M","V","Cf","H","A","D","O","S",""
+      ].slice(0,26) },
+      { key:"vacances", label:"Vacances / absences", values: [
+        "G S F Cf O","G F D O","G M D O","G M O","G V","G H","G P","G A","G D","G O","G S","G F","G M","G V","G H","G P","G A","G D","G O","G S","G F","G M","Cf H","Cf H","Cf H G S P F","Cf G"
+      ].slice(0,26) }
+    ],
+    legend: {
+      "A":"Amine Allou",
+      "C":"Pierre Chevalier",
+      "Cf":"C-Frédéric Beaudoin",
+      "D":"LuZhao Di",
+      "F":"Frantz Perpignan",
+      "G":"Ève Gosselin",
+      "H":"Adam Hofmann",
+      "M":"Sébastien C-Major",
+      "O":"M-Alex Campo",
+      "P":"Philippe Perusse",
+      "S":"Sébastien Gagnon",
+      "V":"Vincent Bouchard-Dechene"
+    }
+  };
+
+  // --- utilitaires ---
+  function normalize(model){
+    for (const r of model.rows){
+      if (!Array.isArray(r.values)) r.values = [];
+      while (r.values.length < model.weeks.length) r.values.push("");
+      if (r.values.length > model.weeks.length) r.values = r.values.slice(0, model.weeks.length);
+    }
+    return model;
+  }
+  const LS_KEY = "horaire_internistes_v1";
+  function loadModel(){
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return normalize(structuredClone(DEFAULT));
+      return normalize(JSON.parse(raw));
+    } catch {
+      return normalize(structuredClone(DEFAULT));
+    }
+  }
+  function saveModel(){ localStorage.setItem(LS_KEY, JSON.stringify(model)); }
+
+  // --- état ---
+  let model = loadModel();
+  let unlocked = false;
+  let swapMode = false;
+  let swapFirst = null; // {rowIndex, colIndex}
+
+  // --- éléments ---
+  const elTable = document.getElementById("schedTable");
+  const elLegend = document.getElementById("legendBox");
+  const elPw = document.getElementById("pw");
+  const elUnlock = document.getElementById("unlockBtn");
+  const elLockDot = document.getElementById("lockDot");
+  const elLockText = document.getElementById("lockText");
+  const elSwapBtn = document.getElementById("swapModeBtn");
+  const elClearSel = document.getElementById("clearSelectionBtn");
+  const elResetLocal = document.getElementById("resetLocalBtn");
+  const elExport = document.getElementById("exportBtn");
+  const elImportBtn = document.getElementById("importBtn");
+  const elImportFile = document.getElementById("importFile");
+
+  function setLockedUI(){
+    elLockDot.classList.toggle("locked", !unlocked);
+    elLockText.textContent = unlocked ? "Déverrouillé" : "Verrouillé";
+    elSwapBtn.disabled = !unlocked;
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, ch => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+    }[ch]));
+  }
+
+  function formatWeekFR(iso){
+    const d = new Date(iso + "T00:00:00");
+    // "5 janv." / "12 févr." etc (selon navigateur)
+    return d.toLocaleDateString("fr-CA", { day:"numeric", month:"short" });
+  }
+
+  function renderLegend(){
+    const entries = Object.entries(model.legend)
+      .sort(([a],[b]) => a.localeCompare(b))
+      .map(([k,v]) => `<div><code>${escapeHtml(k)}</code> = ${escapeHtml(v)}</div>`)
+      .join("");
+    elLegend.innerHTML = entries;
+  }
+
+  function renderTable(){
+    const weeks = model.weeks;
+    const rows = model.rows;
+
+    let html = "";
+    html += "<thead><tr>";
+    html += `<th>Semaine (lundi)</th>`;
+    for (let c=0; c<weeks.length; c++){
+      html += `<th>${formatWeekFR(weeks[c])}</th>`;
+    }
+    html += "</tr></thead>";
+
+    html += "<tbody>";
+    for (let r=0; r<rows.length; r++){
+      html += "<tr>";
+      html += `<td><b>${escapeHtml(rows[r].label)}</b></td>`;
+      for (let c=0; c<weeks.length; c++){
+        const v = rows[r].values[c] ?? "";
+        const cls = ["cell"];
+        if (swapFirst && swapFirst.rowIndex===r && swapFirst.colIndex===c) cls.push("swapA");
+        html += `<td class="${cls.join(" ")}" data-r="${r}" data-c="${c}" title="Cliquer pour modifier / échanger">${escapeHtml(v)}</td>`;
+      }
+      html += "</tr>";
+    }
+    html += "</tbody>";
+
+    elTable.innerHTML = html;
+    attachCellHandlers();
+  }
+
+  function attachCellHandlers(){
+    const cells = elTable.querySelectorAll("td.cell");
+    cells.forEach(td => td.addEventListener("click", () => {
+      const r = Number(td.dataset.r);
+      const c = Number(td.dataset.c);
+      if (!unlocked) return;
+
+      if (swapMode){
+        handleSwapClick(r,c);
+        return;
+      }
+
+      const cur = model.rows[r].values[c] ?? "";
+      const next = prompt(
+        `Modifier la cellule :\n${model.rows[r].label} — semaine du ${model.weeks[c]}\n\nEntrer les initiales (ex: "H", "Cf", "P + M")`,
+        cur
+      );
+      if (next === null) return;
+      model.rows[r].values[c] = next.trim();
+      saveModel();
+      renderTable();
+    }));
+  }
+
+  function handleSwapClick(r,c){
+    if (!swapFirst){
+      swapFirst = {rowIndex:r, colIndex:c};
+      elClearSel.disabled = false;
+      renderTable();
+      return;
+    }
+    const a = swapFirst;
+    const tmp = model.rows[a.rowIndex].values[a.colIndex];
+    model.rows[a.rowIndex].values[a.colIndex] = model.rows[r].values[c];
+    model.rows[r].values[c] = tmp;
+
+    swapFirst = null;
+    elClearSel.disabled = true;
+    saveModel();
+    renderTable();
+  }
+
+  // --- actions ---
+  elUnlock.addEventListener("click", () => {
+    const attempt = elPw.value;
+    if (attempt === SHARED_PASSWORD){
+      unlocked = true;
+      elPw.value = "";
+      setLockedUI();
+      alert("Édition déverrouillée.");
+    } else {
+      alert("Mot de passe incorrect.");
+    }
+  });
+
+  elSwapBtn.addEventListener("click", () => {
+    if (!unlocked) return;
+    swapMode = !swapMode;
+    elSwapBtn.textContent = `Mode échange : ${swapMode ? "ON" : "OFF"}`;
+    if (!swapMode){
+      swapFirst = null;
+      elClearSel.disabled = true;
+    }
+    renderTable();
+  });
+
+  elClearSel.addEventListener("click", () => {
+    swapFirst = null;
+    elClearSel.disabled = true;
+    renderTable();
+  });
+
+  elResetLocal.addEventListener("click", () => {
+    if (!confirm("Réinitialiser l’horaire dans CE navigateur (localStorage) ?")) return;
+    localStorage.removeItem(LS_KEY);
+    model = loadModel();
+    swapMode = false;
+    swapFirst = null;
+    elSwapBtn.textContent = "Mode échange : OFF";
+    elClearSel.disabled = true;
+    renderLegend();
+    renderTable();
+  });
+
+  elExport.addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(model, null, 2)], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `horaire-${new Date().toISOString().slice(0,10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+
+  elImportBtn.addEventListener("click", () => elImportFile.click());
+  elImportFile.addEventListener("change", async () => {
+    const file = elImportFile.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    try {
+      model = normalize(JSON.parse(text));
+      saveModel();
+      renderLegend();
+      renderTable();
+      alert("Horaire importé.");
+    } catch {
+      alert("Échec import : JSON invalide.");
+    } finally {
+      elImportFile.value = "";
+    }
+  });
+
+  // init
+  setLockedUI();
+  renderLegend();
+  renderTable();
+</script>
+</body>
+</html>
+
